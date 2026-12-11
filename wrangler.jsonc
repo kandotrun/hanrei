@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hanrei",
+  "account_id": "ba88a8b00eb7e0bfe9a8f00e8eb83d56",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "routes": [
+    {
+      "pattern": "hanrei.2-38.com",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
