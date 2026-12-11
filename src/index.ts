@@ -13,6 +13,7 @@ import {
   COURTS_BASE_URL,
   isRecentCategory,
   isSearchCategory,
+  normalizeMatchMode,
   normalizeSortMode,
   parseDetailTypeParam
 } from "./era.js";
@@ -125,11 +126,13 @@ export function createApp(appOptions: AppOptions = {}) {
     const yearFrom = parseOptionalIntQuery(c.req.query("yearFrom"), "yearFrom");
     const yearTo = parseOptionalIntQuery(c.req.query("yearTo"), "yearTo");
     const sort = normalizeSortMode(c.req.query("sort"));
+    const matchMode = normalizeMatchMode(c.req.query("match"));
 
     const { data, meta } = await searchCases(
       {
         q: c.req.query("q"),
         q2: c.req.query("q2"),
+        matchMode,
         category: rawCat as SearchCategory,
         yearFrom,
         yearTo,

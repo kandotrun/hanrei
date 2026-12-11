@@ -1,6 +1,11 @@
 import type { Context } from "hono";
 import { FetchClientOptions, getCaseDetail, getRecentCases, searchCases } from "./client.js";
-import { isRecentCategory, isSearchCategory, normalizeSortMode } from "./era.js";
+import {
+  isRecentCategory,
+  isSearchCategory,
+  normalizeMatchMode,
+  normalizeSortMode
+} from "./era.js";
 import { renderCaseMarkdown, renderSearchMarkdown } from "./parser.js";
 import { HanreiError, RecentCategory, SearchCategory } from "./types.js";
 
@@ -34,57 +39,47 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "search_cases",
     description:
-      "Search official Japanese court cases on courts.go.jp/hanrei/. Returns a compact list with caseKey (e.g. '2-89597'), case number, case name, judgment date, court, and official PDF URL. Pass caseKey to get_case_detail to retrieve 判示事項 (holdings), 裁判要旨 (summary), and 参照法条 (referenced statutes).",
+      "Search courts.go.jp cases. Multi-word query splits as AND (query1+query2); set match_mode='or' for OR. Returns case_key.",
     inputSchema: {
       type: "object",
       properties: {
         query: {
           type: "string",
-          description:
-            "Primary search keyword(s) (mapped to courts.go.jp query1; space-separated terms act as OR on courts.go.jp)."
+          description: "Keywords (AND by default)"
         },
         query2: {
           type: "string",
-          description:
-            "Narrowing keyword(s) (AND filter mapped to courts.go.jp query2). Use this when a query exceeds 2,000 hits."
+          description: "Extra AND keyword (<2,000 cap)"
+        },
+        match_mode: {
+          type: "string",
+          enum: ["and", "or"],
+          default: "and"
         },
         category: {
           type: "string",
           enum: ["all", "supreme", "high", "lower", "admin", "labor", "ip"],
-          default: "all",
-          description:
-            "Court database to search: all (統合検索), supreme (最高裁判例), high (高裁判例), lower (下級裁判例), admin (行政事件), labor (労働事件), ip (知的財産)."
+          default: "all"
         },
         year_from: {
           type: "integer",
-          minimum: 1926,
-          maximum: 2100,
-          description: "Start judgment year in Gregorian calendar (e.g. 2020)."
+          description: "Start year"
         },
         year_to: {
           type: "integer",
-          minimum: 1926,
-          maximum: 2100,
-          description: "End judgment year in Gregorian calendar (e.g. 2026)."
+          description: "End year"
         },
         sort: {
           type: "string",
           enum: ["newest", "oldest", "court"],
-          default: "newest",
-          description: "Result sort order: newest (裁判年月日降順), oldest (昇順), or court (裁判所建制順)."
+          default: "newest"
         },
         offset: {
-          type: "integer",
-          minimum: 0,
-          default: 0,
-          description: "Pagination offset (0, 30, 60...)."
+          type: "integer"
         },
         limit: {
           type: "integer",
-          minimum: 1,
-          maximum: 30,
-          default: 15,
-          description: "Maximum number of cases to return (1-30, default 15)."
+          default: 8
         }
       },
       required: ["query"]
@@ -98,23 +93,18 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "get_recent_cases",
-    description:
-      "Get recently published Japanese court decisions from the Supreme Court (supreme), lower courts (lower), or IP courts (ip) on courts.go.jp/hanrei/.",
+    description: "Recent courts.go.jp cases; returns case_key.",
     inputSchema: {
       type: "object",
       properties: {
         category: {
           type: "string",
           enum: ["supreme", "lower", "ip"],
-          default: "supreme",
-          description: "Recent cases feed: supreme (最高裁判例), lower (下級裁判例), or ip (知財裁判例)."
+          default: "supreme"
         },
         limit: {
           type: "integer",
-          minimum: 1,
-          maximum: 30,
-          default: 15,
-          description: "Maximum number of cases to return (1-30, default 15)."
+          default: 8
         }
       }
     },
@@ -127,21 +117,18 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "get_case_detail",
-    description:
-      "Fetch full case metadata, 判示事項 (holdings), 裁判要旨 (summary), 参照法条 (referenced laws), and official full-text PDF URL for a Japanese court case. Prefer passing the exact caseKey (e.g. '2-89597' or '8-97608') from search_cases or get_recent_cases.",
+    description: "Get case 判示事項, 裁判要旨, 参照法条 & PDF by case_key.",
     inputSchema: {
       type: "object",
       properties: {
         case_key: {
           type: "string",
-          description:
-            "Case key from search results such as '2-89597' or '8-97608', or bare numeric ID such as '89597'."
+          description: "e.g. '2-89597'"
         },
         format: {
           type: "string",
           enum: ["markdown", "json"],
-          default: "markdown",
-          description: "Output format: 'markdown' (default, readable) or 'json' (structured object)."
+          default: "markdown"
         }
       },
       required: ["case_key"]
@@ -205,14 +192,21 @@ async function callMcpTool(
       const yearFrom = readOptionalInt(args.year_from, "year_from");
       const yearTo = readOptionalInt(args.year_to, "year_to");
       const offset = readOptionalInt(args.offset, "offset") ?? 0;
-      const limit = readOptionalInt(args.limit, "limit") ?? 15;
+      const limit = readOptionalInt(args.limit, "limit") ?? 8;
       const sort =
         typeof args.sort === "string" ? normalizeSortMode(args.sort) : undefined;
+      const matchMode =
+        args.match_mode === undefined || args.match_mode === null || args.match_mode === ""
+          ? "and"
+          : typeof args.match_mode === "string"
+            ? normalizeMatchMode(args.match_mode)
+            : normalizeMatchMode(String(args.match_mode));
 
       const { data } = await searchCases(
         {
           q: query,
           q2: query2,
+          matchMode,
           category: rawCat as SearchCategory,
           yearFrom,
           yearTo,
@@ -242,7 +236,7 @@ async function callMcpTool(
           retryable: false
         });
       }
-      const limit = readOptionalInt(args.limit, "limit") ?? 15;
+      const limit = readOptionalInt(args.limit, "limit") ?? 8;
       const { data } = await getRecentCases(
         rawCat as RecentCategory,
         limit,
@@ -361,7 +355,7 @@ export async function handleMcpPost(
           version: "1.0.0"
         },
         instructions:
-          "Read-only Japanese court precedent search wrapping courts.go.jp/hanrei/. Use search_cases or get_recent_cases first to obtain a caseKey (e.g. '2-89597'), then call get_case_detail for 判示事項, 裁判要旨, 参照法条, and official PDF links. Pair referenced statutes with hourei.2-38.com when looking up statutory text."
+          "Read-only Japanese court precedent search (courts.go.jp/hanrei/). Use search_cases (multi-word query auto-splits as AND; add query2 to stay under 2,000 global hits) or get_recent_cases to obtain case_key (e.g. '2-89597'), then call get_case_detail for 判示事項, 裁判要旨, 参照法条, and PDF links."
       }),
       200,
       { "MCP-Protocol-Version": protocolVersion }

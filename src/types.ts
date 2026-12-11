@@ -13,9 +13,12 @@ export type DetailType = 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type SortMode = "1" | "2" | "3";
 
+export type MatchMode = "and" | "or";
+
 export interface SearchQuery {
   q?: string;
   q2?: string;
+  matchMode?: MatchMode;
   category?: SearchCategory;
   yearFrom?: number;
   yearTo?: number;

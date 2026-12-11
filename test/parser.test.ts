@@ -10,6 +10,7 @@ import { HanreiError } from "../src/types.js";
 import {
   DETAIL2_HTML,
   DETAIL8_HTML,
+  DETAIL_MULTILINE_META_HTML,
   SEARCH_EMPTY_HTML,
   SEARCH_IP_RECENT_HTML,
   SEARCH_SUPREME_HTML,
@@ -81,7 +82,9 @@ describe("parseSearchHtml", () => {
       expect(he.code).toBe("too_many_results");
       expect(he.totalCount).toBe(2486);
       expect(he.retryable).toBe(false);
-      expect(he.hint).toContain("2000");
+      expect(he.hint).toContain("2,000-hit limit on full-text keywords globally before category filters");
+      expect(he.hint).toContain("query2");
+      expect(he.hint).toContain("year_from/year_to");
     }
   });
 
@@ -146,14 +149,46 @@ describe("parseDetailHtml & Markdown rendering", () => {
     expect(md).toContain("**主な争点**: 進歩性（相違点の判断）");
   });
 
-  it("renders search summary Markdown cleanly", () => {
+  it("collapses newlines in single-line metadata fields while preserving multi-line holdings/summary/laws", () => {
+    const url = "https://www.courts.go.jp/hanrei/99001/detail3/index.html";
+    const detail = parseDetailHtml(DETAIL_MULTILINE_META_HTML, "99001", 3, url);
+
+    expect(detail.lowerCourt).toBe("福岡地方裁判所 小倉支部");
+    expect(detail.caseName).toBe("損害賠償等 請求事件");
+    expect(detail.court).toBe("福岡高等裁判所 第1民事部");
+    expect(detail.holdings).toBe("１　第1の論点\n２　第2の論点");
+    expect(detail.summary).toBe("１　要旨1\n２　要旨2");
+    expect(detail.referencedLaws).toBe("民法709条\n民法715条");
+
+    const md = renderCaseMarkdown(detail);
+    expect(md).toContain("- **原審裁判所**: 福岡地方裁判所 小倉支部\n");
+    expect(md).toContain("# 損害賠償等 請求事件 — 令和5(受)100\n");
+    expect(md).toContain("１　第1の論点\n２　第2の論点");
+    expect(md).toContain("１　要旨1\n２　要旨2");
+    expect(md).toContain("民法709条\n民法715条");
+  });
+
+  it("renders ultra-compact 2-line-per-case search summary Markdown without redundant detail URL or verbose footer", () => {
     const parsed = parseSearchHtml(
       SEARCH_SUPREME_HTML,
       "https://www.courts.go.jp/hanrei/search2/index.html?query1=test"
     );
     const md = renderSearchMarkdown(parsed);
-    expect(md).toContain("11件中 1〜2件を表示");
-    expect(md).toContain("caseKey: 2-89597");
+    expect(md).toContain("11件中 1〜2件");
+    expect(md).toContain("- `2-89597` **平成30(受)1412 発信者情報開示請求事件**");
+    expect(md).toContain("令和2年7月21日 | 最高裁判所第三小法廷 | 判決 | [PDF](https://www.courts.go.jp/assets/hanrei/hanrei-pdf-89597.pdf)");
     expect(md).toContain("offset=2");
+    expect(md).not.toContain("/detail2/index.html");
+    expect(md).not.toContain("公式検索ページ:");
+
+    const ipParsed = parseSearchHtml(
+      SEARCH_IP_RECENT_HTML,
+      "https://www.courts.go.jp/hanrei/search7/index.html?courtCaseType=6%207&filter[recent]=1&view=main"
+    );
+    const ipMd = renderSearchMarkdown(ipParsed, "最近の知財裁判例");
+    expect(ipMd).toContain("- `8-97608` **令和8(行ケ)10015 審決取消請求事件**");
+    expect(ipMd).toContain("特許権");
+    expect(ipMd).toContain("[PDF](https://www.courts.go.jp/assets/hanrei/hanrei-pdf-97608.pdf)");
+    expect(ipMd).not.toContain("/detail8/index.html");
   });
 });

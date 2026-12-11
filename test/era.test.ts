@@ -107,6 +107,40 @@ describe("buildSearchUrl & buildRecentUrl", () => {
       buildSearchUrl({ q: "契約", yearFrom: 2025, yearTo: 2020 })
     ).toThrow(/yearFrom/);
   });
+
+  it("splits multi-word query into query1 + query2 (AND) by default for ASCII and full-width spaces", () => {
+    const asciiUrl = new URL(
+      buildSearchUrl({ q: "著作権 プログラム", category: "supreme" })
+    );
+    expect(asciiUrl.searchParams.get("query1")).toBe("著作権");
+    expect(asciiUrl.searchParams.get("query2")).toBe("プログラム");
+
+    const fullWidthUrl = new URL(
+      buildSearchUrl({ q: "著作権　プログラム", category: "supreme" })
+    );
+    expect(fullWidthUrl.searchParams.get("query1")).toBe("著作権");
+    expect(fullWidthUrl.searchParams.get("query2")).toBe("プログラム");
+
+    const threeTermsUrl = new URL(
+      buildSearchUrl({ q: "著作権 プログラム　侵害" })
+    );
+    expect(threeTermsUrl.searchParams.get("query1")).toBe("著作権");
+    expect(threeTermsUrl.searchParams.get("query2")).toBe("プログラム 侵害");
+  });
+
+  it("keeps multi-word query in query1 when matchMode is 'or' or when query2 is explicitly provided", () => {
+    const orUrl = new URL(
+      buildSearchUrl({ q: "著作権 プログラム", matchMode: "or" })
+    );
+    expect(orUrl.searchParams.get("query1")).toBe("著作権 プログラム");
+    expect(orUrl.searchParams.get("query2")).toBeNull();
+
+    const explicitQ2Url = new URL(
+      buildSearchUrl({ q: "著作権 著作物", q2: "プログラム", matchMode: "and" })
+    );
+    expect(explicitQ2Url.searchParams.get("query1")).toBe("著作権 著作物");
+    expect(explicitQ2Url.searchParams.get("query2")).toBe("プログラム");
+  });
 });
 
 describe("parseCaseKey", () => {

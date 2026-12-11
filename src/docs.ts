@@ -14,7 +14,7 @@ export const API_DIRECTORY_JSON = {
       method: "GET",
       path: "/v1/search",
       description:
-        "裁判例を検索します (?q=...&q2=...&category=all|supreme|high|lower|admin|labor|ip&yearFrom=2020&yearTo=2026&offset=0&limit=30&sort=1|2|3)"
+        "裁判例を検索します (?q=...&q2=...&match=and|or&category=all|supreme|high|lower|admin|labor|ip&yearFrom=2020&yearTo=2026&offset=0&limit=30&sort=1|2|3)"
     },
     {
       method: "GET",
@@ -215,7 +215,7 @@ export function renderDocsHtml(): string {
         <tbody>
           <tr>
             <td><code>GET /v1/search</code></td>
-            <td>キーワード・裁判所区分・西暦年範囲で検索 (<code>q</code>, <code>q2</code>, <code>category</code>, <code>yearFrom</code>, <code>yearTo</code>, <code>offset</code>, <code>limit</code>, <code>sort</code>)</td>
+            <td>キーワード・裁判所区分・西暦年範囲で検索 (<code>q</code>, <code>q2</code>, <code>match=and|or</code>, <code>category</code>, <code>yearFrom</code>, <code>yearTo</code>, <code>offset</code>, <code>limit</code>, <code>sort</code>)</td>
           </tr>
           <tr>
             <td><code>GET /v1/recent</code></td>

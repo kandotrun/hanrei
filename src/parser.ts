@@ -72,6 +72,18 @@ function cleanInlineText(html: string): string {
     .trim();
 }
 
+function normalizeSingleLine(value: string): string {
+  return value
+    .replace(/\r?\n+/g, " ")
+    .replace(/[ \t\u00a0\u2009]+/g, " ")
+    .trim();
+}
+
+function truncateText(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, maxLen - 1)}…`;
+}
+
 function splitParagraphLines(paragraphHtml: string): string[] {
   const withBreaks = paragraphHtml
     .replace(/<br\s*\/?>/gi, "\n")
@@ -174,10 +186,10 @@ export function parseSearchHtml(
         totalCount,
         message:
           totalCount !== null
-            ? `Search matched ${totalCount} cases, exceeding the courts.go.jp 2,000-result display limit.`
-            : "Search results exceeded the courts.go.jp 2,000-result display limit.",
+            ? `Search matched ${totalCount} cases globally, exceeding the courts.go.jp 2,000-hit limit.`
+            : "Search results exceeded the courts.go.jp 2,000-hit limit.",
         retryable: false,
-        hint: "Use q2, more specific keywords in q, or category (supreme/high/lower/admin/labor/ip) to narrow results to <= 2000."
+        hint: "courts.go.jp checks the 2,000-hit limit on full-text keywords globally before category filters. Narrow with query2 (AND keyword) or a more specific keyword first, or add year_from/year_to."
       });
     }
   }
@@ -296,6 +308,26 @@ export function parseSearchHtml(
   };
 }
 
+const SINGLE_LINE_DETAIL_LABELS = new Set([
+  "事件番号",
+  "事件名",
+  "裁判年月日",
+  "法廷名",
+  "裁判所名",
+  "裁判所名・部",
+  "部名",
+  "裁判種別",
+  "事件種別",
+  "結果",
+  "判決結果",
+  "判例集等巻・号・頁",
+  "高裁判例集登載巻・号・頁",
+  "集民登載巻・号・頁",
+  "原審裁判所名",
+  "原審事件番号",
+  "原審裁判年月日"
+]);
+
 export function parseDetailHtml(
   html: string,
   id: string,
@@ -320,7 +352,10 @@ export function parseDetailHtml(
       continue;
     }
 
-    const value = stripTagsPreserveLines(ddHtml);
+    const rawValue = stripTagsPreserveLines(ddHtml);
+    const value = SINGLE_LINE_DETAIL_LABELS.has(label)
+      ? normalizeSingleLine(rawValue)
+      : rawValue;
     if (value.length > 0) {
       fields[label] = value;
     }
@@ -340,26 +375,27 @@ export function parseDetailHtml(
     fields["裁判所名・部"] ??
     "";
   const division = fields["部名"] ?? "";
-  const court = [baseCourt, division].filter(Boolean).join(" ");
+  const court = normalizeSingleLine([baseCourt, division].filter(Boolean).join(" "));
 
   return {
     id,
     detailType,
     caseKey: `${detailType}-${id}`,
-    caseNumber: fields["事件番号"] ?? "",
-    caseName: fields["事件名"] ?? "",
-    date: fields["裁判年月日"] ?? "",
+    caseNumber: normalizeSingleLine(fields["事件番号"] ?? ""),
+    caseName: normalizeSingleLine(fields["事件名"] ?? ""),
+    date: normalizeSingleLine(fields["裁判年月日"] ?? ""),
     court,
-    decisionType: fields["裁判種別"] ?? fields["事件種別"] ?? "",
-    result: fields["結果"] ?? fields["判決結果"] ?? "",
-    reporter:
+    decisionType: normalizeSingleLine(fields["裁判種別"] ?? fields["事件種別"] ?? ""),
+    result: normalizeSingleLine(fields["結果"] ?? fields["判決結果"] ?? ""),
+    reporter: normalizeSingleLine(
       fields["判例集等巻・号・頁"] ??
-      fields["高裁判例集登載巻・号・頁"] ??
-      fields["集民登載巻・号・頁"] ??
-      "",
-    lowerCourt: fields["原審裁判所名"] ?? "",
-    lowerCaseNumber: fields["原審事件番号"] ?? "",
-    lowerDate: fields["原審裁判年月日"] ?? "",
+        fields["高裁判例集登載巻・号・頁"] ??
+        fields["集民登載巻・号・頁"] ??
+        ""
+    ),
+    lowerCourt: normalizeSingleLine(fields["原審裁判所名"] ?? ""),
+    lowerCaseNumber: normalizeSingleLine(fields["原審事件番号"] ?? ""),
+    lowerDate: normalizeSingleLine(fields["原審裁判年月日"] ?? ""),
     holdings: fields["判示事項"] ?? "",
     summary: fields["裁判要旨"] ?? fields["要旨"] ?? "",
     referencedLaws: fields["参照法条"] ?? "",
@@ -395,21 +431,24 @@ const STANDARD_DETAIL_LABELS = new Set([
 
 export function renderCaseMarkdown(detail: CaseDetail): string {
   const lines: string[] = [];
-  const titleParts = [detail.caseName, detail.caseNumber].filter(Boolean);
+  const titleParts = [
+    normalizeSingleLine(detail.caseName),
+    normalizeSingleLine(detail.caseNumber)
+  ].filter(Boolean);
   const heading = titleParts.length > 0 ? titleParts.join(" — ") : `裁判例 ${detail.caseKey}`;
   lines.push(`# ${heading}`, "");
 
   const meta: Array<[string, string]> = [
     ["caseKey", `\`${detail.caseKey}\``],
-    ["事件番号", detail.caseNumber],
-    ["裁判年月日", detail.date],
-    ["裁判所・法廷", detail.court],
-    ["裁判種別", detail.decisionType],
-    ["結果", detail.result],
-    ["判例集等", detail.reporter],
-    ["原審裁判所", detail.lowerCourt],
-    ["原審事件番号", detail.lowerCaseNumber],
-    ["原審裁判年月日", detail.lowerDate]
+    ["事件番号", normalizeSingleLine(detail.caseNumber)],
+    ["裁判年月日", normalizeSingleLine(detail.date)],
+    ["裁判所・法廷", normalizeSingleLine(detail.court)],
+    ["裁判種別", normalizeSingleLine(detail.decisionType)],
+    ["結果", normalizeSingleLine(detail.result)],
+    ["判例集等", normalizeSingleLine(detail.reporter)],
+    ["原審裁判所", normalizeSingleLine(detail.lowerCourt)],
+    ["原審事件番号", normalizeSingleLine(detail.lowerCaseNumber)],
+    ["原審裁判年月日", normalizeSingleLine(detail.lowerDate)]
   ];
 
   for (const [label, value] of meta) {
@@ -418,7 +457,7 @@ export function renderCaseMarkdown(detail: CaseDetail): string {
 
   for (const [label, value] of Object.entries(detail.fields)) {
     if (!STANDARD_DETAIL_LABELS.has(label) && value) {
-      lines.push(`- **${label}**: ${value.replace(/\n+/g, " / ")}`);
+      lines.push(`- **${label}**: ${value.replace(/\r?\n+/g, " / ")}`);
     }
   }
 
@@ -443,36 +482,41 @@ export function renderCaseMarkdown(detail: CaseDetail): string {
 }
 
 export function renderSearchMarkdown(result: SearchResult, heading = "裁判例検索結果"): string {
-  const lines: string[] = [];
-  lines.push(`# ${heading}`, "");
-
   if (result.totalCount === 0 || result.cases.length === 0) {
-    lines.push("該当する裁判例は見つかりませんでした。");
-    lines.push("", `検索URL: ${result.sourceUrl}`);
-    return lines.join("\n");
+    return `# ${heading}\n\n該当する裁判例は見つかりませんでした。`;
   }
 
   const start = result.offset + 1;
   const end = result.offset + result.cases.length;
-  lines.push(`**${result.totalCount}件中 ${start}〜${end}件を表示**`, "");
+  const lines: string[] = [
+    `# ${heading} (${result.totalCount}件中 ${start}〜${end}件)`,
+    ""
+  ];
 
   for (const c of result.cases) {
-    const title = [c.caseNumber, c.caseName].filter(Boolean).join(" ") || c.caseKey;
-    const meta = [c.category, c.date, c.court, c.decisionType].filter(Boolean).join(" | ");
-    lines.push(`- **${title}** (\`caseKey: ${c.caseKey}\`)`);
-    if (meta) lines.push(`  - ${meta}`);
-    if (c.summaryLines.length > 1) {
-      lines.push(`  - ${c.summaryLines.slice(1).join(" / ")}`);
+    const title =
+      normalizeSingleLine([c.caseNumber, c.caseName].filter(Boolean).join(" ")) || c.caseKey;
+    lines.push(`- \`${c.caseKey}\` **${title}**`);
+
+    const extraSummary =
+      c.summaryLines.length > 1
+        ? truncateText(normalizeSingleLine(c.summaryLines.slice(1).join(" / ")), 120)
+        : "";
+    const metaParts = [
+      normalizeSingleLine(c.date),
+      normalizeSingleLine(c.court || c.category),
+      normalizeSingleLine(c.decisionType),
+      extraSummary,
+      c.pdfUrl ? `[PDF](${c.pdfUrl})` : ""
+    ].filter(Boolean);
+    if (metaParts.length > 0) {
+      lines.push(`  ${metaParts.join(" | ")}`);
     }
-    const links = [`[詳細](${c.detailUrl})`];
-    if (c.pdfUrl) links.push(`[PDF](${c.pdfUrl})`);
-    lines.push(`  - ${links.join(" / ")}`);
   }
 
   if (result.nextOffset !== null) {
     lines.push("", `次のページ: \`offset=${result.nextOffset}\``);
   }
-  lines.push("", `公式検索ページ: ${result.sourceUrl}`);
 
   return lines.join("\n");
 }

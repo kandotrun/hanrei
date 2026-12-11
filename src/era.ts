@@ -1,6 +1,7 @@
 import {
   DetailType,
   HanreiError,
+  MatchMode,
   RecentCategory,
   SearchCategory,
   SearchQuery,
@@ -107,6 +108,17 @@ export function normalizeSortMode(raw?: string | null): SortMode | undefined {
   });
 }
 
+export function normalizeMatchMode(raw?: string | null): MatchMode | undefined {
+  if (!raw) return undefined;
+  const v = raw.trim().toLowerCase();
+  if (v === "and" || v === "or") return v;
+  throw new HanreiError(400, {
+    code: "invalid_request",
+    message: `Invalid match_mode "${raw}". Expected "and" or "or".`,
+    retryable: false
+  });
+}
+
 /**
  * Convert a Gregorian year boundary to Japanese Era date parameters for courts.go.jp.
  * courts.go.jp accepts 令和, 平成, 昭和 (1926 onwards).
@@ -175,8 +187,21 @@ export function buildSearchUrl(query: SearchQuery): string {
     params.set("view", config.view);
   }
 
-  const q1 = query.q?.trim();
-  const q2 = query.q2?.trim();
+  const matchMode: MatchMode = query.matchMode ?? "and";
+  let q1 = query.q?.trim() ?? "";
+  let q2 = query.q2?.trim() ?? "";
+
+  // On courts.go.jp, space-separated terms inside query1 (and query2) are OR,
+  // while query1 + query2 are AND. In default "and" mode, split multi-word q
+  // across query1 and query2 when query2 is not already provided.
+  if (matchMode === "and" && q1 && !q2) {
+    const terms = q1.split(/[\s\u3000]+/).filter(Boolean);
+    if (terms.length >= 2) {
+      q1 = terms[0];
+      q2 = terms.slice(1).join(" ");
+    }
+  }
+
   if (q1) params.set("query1", q1);
   if (q2) params.set("query2", q2);
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/index.js";
 import {
+  buildManySearchResultsHtml,
   DETAIL2_HTML,
   DETAIL8_HTML,
   SEARCH_IP_RECENT_HTML,
@@ -26,6 +27,9 @@ function createMockFetch() {
     }
     if (url.includes("query1=%E6%B0%91%E6%B3%95")) {
       return new Response(SEARCH_TOO_MANY_HTML, { status: 200 });
+    }
+    if (url.includes("query1=%E5%A4%9A%E6%95%B0") || url.includes("filter%5Brecent%5D=1") && url.includes("search2")) {
+      return new Response(buildManySearchResultsHtml(15), { status: 200 });
     }
     if (url.includes("/hanrei/search7/index.html")) {
       return new Response(SEARCH_IP_RECENT_HTML, { status: 200 });
@@ -236,6 +240,7 @@ describe("Streamable HTTP MCP endpoint (/mcp)", () => {
     for (const tool of listJson.result.tools) {
       expect(tool.annotations.readOnlyHint).toBe(true);
     }
+    expect(JSON.stringify(listJson.result.tools).length).toBeLessThanOrEqual(1700);
   });
 
   it("executes search_cases, get_recent_cases, get_case_detail, and returns helpful hint on >2000 results", async () => {
@@ -259,7 +264,9 @@ describe("Streamable HTTP MCP endpoint (/mcp)", () => {
       result: { content: Array<{ text: string }>; isError?: boolean };
     };
     expect(searchJson.result.isError).toBeUndefined();
-    expect(searchJson.result.content[0].text).toContain("caseKey: 2-89597");
+    expect(searchJson.result.content[0].text).toContain("`2-89597`");
+    expect(searchJson.result.content[0].text).not.toContain("/detail2/index.html");
+    expect(searchJson.result.content[0].text).not.toContain("公式検索ページ:");
 
     const recentRes = await app.request("/mcp", {
       method: "POST",
@@ -321,5 +328,104 @@ describe("Streamable HTTP MCP endpoint (/mcp)", () => {
     expect(tooManyJson.result.isError).toBe(true);
     expect(tooManyJson.result.content[0].text).toContain("too_many_results");
     expect(tooManyJson.result.content[0].text).toContain("2486");
+    expect(tooManyJson.result.content[0].text).toContain("globally before category filters");
+  });
+
+  it("supports multi-word AND splitting, match_mode='or', and default limit=8 on MCP search/recent", async () => {
+    const { fetchFn, calls } = createMockFetch();
+    const app = createApp({ fetchFn, disableEdgeCache: true });
+
+    // Multi-word AND splitting by default
+    const andRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 20,
+        method: "tools/call",
+        params: {
+          name: "search_cases",
+          arguments: { query: "著作権 プログラム", category: "supreme" }
+        }
+      })
+    });
+    expect(andRes.status).toBe(200);
+    const andUrl = new URL(calls[0].url);
+    expect(andUrl.searchParams.get("query1")).toBe("著作権");
+    expect(andUrl.searchParams.get("query2")).toBe("プログラム");
+
+    // match_mode: "or" keeps space-separated words in query1
+    const orRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 21,
+        method: "tools/call",
+        params: {
+          name: "search_cases",
+          arguments: { query: "著作権 プログラム", match_mode: "or", category: "supreme" }
+        }
+      })
+    });
+    expect(orRes.status).toBe(200);
+    const orUrl = new URL(calls[1].url);
+    expect(orUrl.searchParams.get("query1")).toBe("著作権 プログラム");
+    expect(orUrl.searchParams.get("query2")).toBeNull();
+
+    // Default limit is 8 for MCP search_cases
+    const defaultSearchLimitRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 22,
+        method: "tools/call",
+        params: {
+          name: "search_cases",
+          arguments: { query: "多数", category: "supreme" }
+        }
+      })
+    });
+    const defaultSearchLimitJson = (await defaultSearchLimitRes.json()) as {
+      result: { content: Array<{ text: string }> };
+    };
+    const searchText = defaultSearchLimitJson.result.content[0].text;
+    expect(searchText).toContain("15件中 1〜8件");
+    expect(searchText).toContain("offset=8");
+
+    // Default limit is 8 for MCP get_recent_cases
+    const defaultRecentLimitRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 23,
+        method: "tools/call",
+        params: {
+          name: "get_recent_cases",
+          arguments: { category: "supreme" }
+        }
+      })
+    });
+    const defaultRecentLimitJson = (await defaultRecentLimitRes.json()) as {
+      result: { content: Array<{ text: string }> };
+    };
+    const recentText = defaultRecentLimitJson.result.content[0].text;
+    expect(recentText).toContain("15件中 1〜8件");
+    expect(recentText).toContain("offset=8");
+
+    // REST /v1/search supports optional ?match=or and keeps default limit=30
+    const restOrRes = await app.request("/v1/search?q=%E8%91%97%E4%BD%9C%E6%A8%A9%20%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%A0&match=or&category=supreme");
+    expect(restOrRes.status).toBe(200);
+    const restOrUrl = new URL(calls[4].url);
+    expect(restOrUrl.searchParams.get("query1")).toBe("著作権 プログラム");
+    expect(restOrUrl.searchParams.get("query2")).toBeNull();
+
+    const restDefaultLimitRes = await app.request("/v1/search?q=%E5%A4%9A%E6%95%B0&category=supreme");
+    expect(restDefaultLimitRes.status).toBe(200);
+    const restDefaultBody = (await restDefaultLimitRes.json()) as { count: number; totalCount: number };
+    expect(restDefaultBody.totalCount).toBe(15);
+    expect(restDefaultBody.count).toBe(15);
   });
 });

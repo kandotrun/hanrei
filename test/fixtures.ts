@@ -214,3 +214,44 @@ export const DETAIL8_HTML = `<!DOCTYPE html>
   <dl><dt>全文</dt><dd><p><a href="./../../../assets/hanrei/hanrei-pdf-97608.pdf" target="_blank">全文</a></p></dd></dl>
 </body>
 </html>`;
+
+export const DETAIL_MULTILINE_META_HTML = `<!DOCTYPE html>
+<html lang="ja">
+<body>
+  <dl><dt>事件番号</dt><dd><p>令和5(受)100</p></dd></dl>
+  <dl><dt>事件名</dt><dd><p>損害賠償等\n請求事件</p></dd></dl>
+  <dl><dt>裁判年月日</dt><dd><p>令和6年3月15日</p></dd></dl>
+  <dl><dt>裁判所名</dt><dd><p>福岡高等裁判所\n第1民事部</p></dd></dl>
+  <dl><dt>裁判種別</dt><dd><p>判決</p></dd></dl>
+  <dl><dt>結果</dt><dd><p>棄却</p></dd></dl>
+  <dl><dt>原審裁判所名</dt><dd><p>福岡地方裁判所<br/>小倉支部</p></dd></dl>
+  <dl><dt>原審事件番号</dt><dd><p>令和3(ワ)200</p></dd></dl>
+  <dl><dt>原審裁判年月日</dt><dd><p>令和5年1月20日</p></dd></dl>
+  <dl><dt>判示事項</dt><dd><p>１　第1の論点\n２　第2の論点</p></dd></dl>
+  <dl><dt>裁判要旨</dt><dd><p>１　要旨1<br/>２　要旨2</p></dd></dl>
+  <dl><dt>参照法条</dt><dd><p>民法709条\n民法715条</p></dd></dl>
+  <dl><dt>全文</dt><dd><p><a href="./../../../assets/hanrei/hanrei-pdf-99001.pdf">全文</a></p></dd></dl>
+</body>
+</html>`;
+
+export function buildManySearchResultsHtml(count: number): string {
+  const rows = Array.from({ length: count }, (_, idx) => {
+    const id = 90000 + idx;
+    return `<tr>
+      <th><a href="./../${id}/detail2/index.html">最高裁判例</a></th>
+      <td>
+        <p>令和6(受)${idx + 1}\nテスト事件${idx + 1}</p>
+        <p>令和6年4月${(idx % 28) + 1}日\n最高裁判所第一小法廷\n判決</p>
+      </td>
+      <td class="file-col"><p><a href="./../../assets/hanrei/hanrei-pdf-${id}.pdf">全文</a></p></td>
+    </tr>`;
+  }).join("\n");
+
+  return `<!DOCTYPE html>
+<html lang="ja">
+<body>
+  <div class="paging-parts2"><p>${count}件中 1～${count}件を表示</p></div>
+  <table class="search-result-table"><tbody>${rows}</tbody></table>
+</body>
+</html>`;
+}
