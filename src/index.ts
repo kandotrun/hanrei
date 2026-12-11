@@ -17,9 +17,38 @@ import {
   normalizeSortMode,
   parseDetailTypeParam
 } from "./era.js";
-import { handleMcpPost } from "./mcp.js";
+import { handleMcpPost, MCP_TOOLS } from "./mcp.js";
 import { renderCaseMarkdown } from "./parser.js";
+import {
+  SKILL_EXTENSION_ID,
+  SKILL_FRONTMATTER,
+  SKILL_MD,
+  SKILL_NAME,
+  SKILL_URI,
+  SKILL_URL
+} from "./skill.js";
 import { HanreiError, RecentCategory, SearchCategory } from "./types.js";
+
+const SKILL_CACHE_CONTROL = "public, max-age=3600, s-maxage=86400";
+
+export const WELL_KNOWN_MCP_JSON = {
+  name: SKILL_NAME,
+  description: SKILL_FRONTMATTER.description,
+  endpoint: "https://hanrei.2-38.com/mcp",
+  transport: "streamable-http",
+  auth: "none",
+  readOnly: true,
+  extensions: [SKILL_EXTENSION_ID],
+  skills: [
+    {
+      name: SKILL_NAME,
+      uri: SKILL_URI,
+      url: SKILL_URL
+    }
+  ],
+  repository: "https://github.com/kandotrun/hanrei",
+  tools: MCP_TOOLS.map((tool) => tool.name)
+};
 
 export interface AppOptions {
   fetchFn?: typeof fetch;
@@ -108,6 +137,21 @@ export function createApp(appOptions: AppOptions = {}) {
       ok: true,
       service: "hanrei.2-38.com",
       upstream: `${COURTS_BASE_URL}/hanrei/`
+    });
+  });
+
+  const serveSkillMd = (c: { text: (text: string, status: 200, headers: Record<string, string>) => Response }) =>
+    c.text(SKILL_MD, 200, {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Cache-Control": SKILL_CACHE_CONTROL
+    });
+
+  app.get("/skill.md", serveSkillMd);
+  app.get("/SKILL.md", serveSkillMd);
+
+  app.get("/.well-known/mcp.json", (c) => {
+    return c.json(WELL_KNOWN_MCP_JSON, 200, {
+      "Cache-Control": SKILL_CACHE_CONTROL
     });
   });
 

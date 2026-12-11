@@ -4,7 +4,8 @@
 
 ## 特徴
 
-- **読み取り専用 Streamable HTTP MCP サーバー (`/mcp`)**: 認証不要・ステートレス（JSON-RPC 2.0、`2024-11-05` / `2025-03-26` / `2025-06-18` 対応）
+- **読み取り専用 Streamable HTTP MCP サーバー (`/mcp`)**: 認証不要・ステートレス（JSON-RPC 2.0、`2024-11-05` / `2025-03-26` / `2025-06-18`、公式 Skills over MCP `SEP-2640` / `io.modelcontextprotocol/skills` 対応）
+- **エージェント向けスキル・ディスカバリ配信**: `GET /skill.md`（`GET /SKILL.md`）・`GET /.well-known/mcp.json`・`npx skills add kandotrun/hanrei` 対応
 - **JSON / Markdown REST API (`/v1/*`)**: 検索・最近の判例・詳細取得（`.md` / `Accept: text/markdown` 対応）
 - **西暦 → 和暦自動変換**: `yearFrom` / `yearTo` の西暦年を自動的に `令和` / `平成` / `昭和` のクエリパラメータへ変換
 - **2,000件上限のハンドリング**: 裁判所ウェブサイトの 2,000件上限超過時に、ヒット件数と絞り込みヒントを含む構造化 `422` レスポンス（MCP ではガイダンス付きエラー）を返却
@@ -14,7 +15,25 @@
 
 ## MCP クライアント設定
 
-エンドポイント: `https://hanrei.2-38.com/mcp`
+エンドポイント: `https://hanrei.2-38.com/mcp`  
+ディスカバリ: `https://hanrei.2-38.com/.well-known/mcp.json`  
+スキル (Markdown): `https://hanrei.2-38.com/skill.md` (`skill://hanrei-mcp/SKILL.md`)
+
+### AI エージェント用インストールプロンプト
+
+お使いの AI エージェント（Claude Code / Codex / Gemini CLI / Cursor / Orca 等）にそのまま貼り付けて設定できます:
+
+```text
+Add the read-only Japanese court precedent MCP server https://hanrei.2-38.com/mcp (Streamable HTTP, no auth) to my MCP configuration, and load its agent skill from https://hanrei.2-38.com/skill.md (or via MCP SEP-2640 skills/list -> skill://hanrei-mcp/SKILL.md). Discovery metadata: https://hanrei.2-38.com/.well-known/mcp.json
+```
+
+### Skills over MCP (`SEP-2640`) / Skill CLI
+
+本サーバーは MCP 拡張 `io.modelcontextprotocol/skills`（`SEP-2640`）に対応しており、`initialize` / `server/discover` / `skills/list` / `skills/get` / `resources/list` / `resources/read` 経由で `skill://hanrei-mcp/SKILL.md`（SHA-256 ダイジェスト付き）を自動配信します。ローカルにスキルを追加する場合は `skills` CLI も利用できます:
+
+```bash
+npx skills add kandotrun/hanrei
+```
 
 ### Claude Code
 
@@ -66,7 +85,9 @@ orca bot tools add https://hanrei.2-38.com/mcp
 | `GET /v1/search` | 裁判例検索（`q`, `q2`, `category`, `yearFrom`, `yearTo`, `offset`, `limit`, `sort`） |
 | `GET /v1/recent` | 最近の裁判例（`category=supreme\|lower\|ip`, `limit`, `offset`） |
 | `GET /v1/cases/:key` | 裁判例詳細 JSON（`:key.md` または `Accept: text/markdown` で Markdown） |
-| `POST /mcp` | Streamable HTTP MCP エンドポイント |
+| `POST /mcp` | Streamable HTTP MCP エンドポイント（SEP-2640 `io.modelcontextprotocol/skills` 対応） |
+| `GET /skill.md` | エージェント向け `SKILL.md`（`GET /SKILL.md` も同一内容を配信） |
+| `GET /.well-known/mcp.json` | MCP / Skills ディスカバリメタデータ JSON |
 | `GET /health` | ヘルスチェック |
 
 ### curl 例

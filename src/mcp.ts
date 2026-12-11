@@ -7,6 +7,17 @@ import {
   normalizeSortMode
 } from "./era.js";
 import { renderCaseMarkdown, renderSearchMarkdown } from "./parser.js";
+import {
+  getSkillEntry,
+  SKILL_CACHE_SCOPE,
+  SKILL_EXTENSION_ID,
+  SKILL_FRONTMATTER,
+  SKILL_MD,
+  SKILL_MIME_TYPE,
+  SKILL_NAME,
+  SKILL_TTL_MS,
+  SKILL_URI
+} from "./skill.js";
 import { HanreiError, RecentCategory, SearchCategory } from "./types.js";
 
 export const SUPPORTED_MCP_PROTOCOLS = [
@@ -15,6 +26,17 @@ export const SUPPORTED_MCP_PROTOCOLS = [
   "2025-06-18"
 ] as const;
 export const DEFAULT_MCP_PROTOCOL = "2025-03-26";
+
+export const MCP_CAPABILITIES = {
+  tools: {},
+  resources: {},
+  extensions: {
+    [SKILL_EXTENSION_ID]: {}
+  }
+};
+
+export const MCP_INSTRUCTIONS =
+  "Read-only Japanese court precedent search (courts.go.jp/hanrei/). See skill://hanrei-mcp/SKILL.md: use multi-word AND keywords/query2 if >2,000 hits, get_case_detail(case_key) for holdings, and pair referenced laws with hourei.2-38.com.";
 
 interface JsonRpcRequest {
   jsonrpc?: string;
@@ -347,23 +369,112 @@ export async function handleMcpPost(
     return c.json(
       jsonRpcResult(id, {
         protocolVersion,
-        capabilities: {
-          tools: { listChanged: false }
-        },
+        capabilities: MCP_CAPABILITIES,
         serverInfo: {
           name: "hanrei.2-38.com",
           version: "1.0.0"
         },
-        instructions:
-          "Read-only Japanese court precedent search (courts.go.jp/hanrei/). Use search_cases (multi-word query auto-splits as AND; add query2 to stay under 2,000 global hits) or get_recent_cases to obtain case_key (e.g. '2-89597'), then call get_case_detail for 判示事項, 裁判要旨, 参照法条, and PDF links."
+        instructions: MCP_INSTRUCTIONS
       }),
       200,
       { "MCP-Protocol-Version": protocolVersion }
     );
   }
 
+  if (method === "server/discover") {
+    return c.json(
+      jsonRpcResult(id, {
+        supportedVersions: [...SUPPORTED_MCP_PROTOCOLS],
+        capabilities: MCP_CAPABILITIES,
+        instructions: MCP_INSTRUCTIONS,
+        ttlMs: SKILL_TTL_MS,
+        cacheScope: SKILL_CACHE_SCOPE
+      }),
+      200
+    );
+  }
+
   if (method === "ping") {
     return c.json(jsonRpcResult(id, {}), 200);
+  }
+
+  if (method === "skills/list") {
+    const skill = await getSkillEntry();
+    return c.json(
+      jsonRpcResult(id, {
+        resultType: "complete",
+        skills: [skill],
+        ttlMs: SKILL_TTL_MS,
+        cacheScope: SKILL_CACHE_SCOPE
+      }),
+      200
+    );
+  }
+
+  if (method === "skills/get") {
+    const uri = typeof body.params?.uri === "string" ? body.params.uri : "";
+    if (uri === SKILL_URI) {
+      const skill = await getSkillEntry();
+      return c.json(
+        jsonRpcResult(id, {
+          resultType: "complete",
+          skill,
+          ttlMs: SKILL_TTL_MS,
+          cacheScope: SKILL_CACHE_SCOPE
+        }),
+        200
+      );
+    }
+    return c.json(
+      jsonRpcError(id, -32002, "Skill not found", {
+        uri: body.params?.uri ?? ""
+      }),
+      200
+    );
+  }
+
+  if (method === "resources/list") {
+    return c.json(
+      jsonRpcResult(id, {
+        resources: [
+          {
+            uri: SKILL_URI,
+            name: SKILL_NAME,
+            description: SKILL_FRONTMATTER.description,
+            mimeType: SKILL_MIME_TYPE
+          }
+        ],
+        ttlMs: SKILL_TTL_MS,
+        cacheScope: SKILL_CACHE_SCOPE
+      }),
+      200
+    );
+  }
+
+  if (method === "resources/read") {
+    const uri = typeof body.params?.uri === "string" ? body.params.uri : "";
+    if (uri === SKILL_URI) {
+      return c.json(
+        jsonRpcResult(id, {
+          contents: [
+            {
+              uri: SKILL_URI,
+              mimeType: SKILL_MIME_TYPE,
+              text: SKILL_MD
+            }
+          ],
+          ttlMs: SKILL_TTL_MS,
+          cacheScope: SKILL_CACHE_SCOPE
+        }),
+        200
+      );
+    }
+    return c.json(
+      jsonRpcError(id, -32002, "Resource not found", {
+        uri: body.params?.uri ?? ""
+      }),
+      200
+    );
   }
 
   if (method === "tools/list") {

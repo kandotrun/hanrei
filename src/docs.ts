@@ -7,6 +7,15 @@ export const API_DIRECTORY_JSON = {
     endpoint: "https://hanrei.2-38.com/mcp",
     transport: "streamable-http",
     readOnly: true,
+    extensions: ["io.modelcontextprotocol/skills"],
+    discovery: "https://hanrei.2-38.com/.well-known/mcp.json",
+    skills: [
+      {
+        name: "hanrei-mcp",
+        uri: "skill://hanrei-mcp/SKILL.md",
+        url: "https://hanrei.2-38.com/skill.md"
+      }
+    ],
     tools: ["search_cases", "get_recent_cases", "get_case_detail"]
   },
   endpoints: [
@@ -30,7 +39,18 @@ export const API_DIRECTORY_JSON = {
     {
       method: "POST",
       path: "/mcp",
-      description: "読み取り専用 Streamable HTTP MCP (JSON-RPC 2.0) エンドポイント"
+      description:
+        "読み取り専用 Streamable HTTP MCP (JSON-RPC 2.0, SEP-2640 io.modelcontextprotocol/skills 対応) エンドポイント"
+    },
+    {
+      method: "GET",
+      path: "/skill.md",
+      description: "エージェント向け SKILL.md（/SKILL.md でも配信）"
+    },
+    {
+      method: "GET",
+      path: "/.well-known/mcp.json",
+      description: "MCP / Skills ディスカバリメタデータ JSON"
     },
     {
       method: "GET",
@@ -173,7 +193,21 @@ export function renderDocsHtml(): string {
 
     <section>
       <h2>MCP セットアップ</h2>
-      <p>認証不要・ステートレスな Streamable HTTP MCP エンドポイント <code>https://hanrei.2-38.com/mcp</code> を提供しています。提供ツール: <code>search_cases</code> / <code>get_recent_cases</code> / <code>get_case_detail</code>。</p>
+      <p>認証不要・ステートレスな Streamable HTTP MCP エンドポイント <code>https://hanrei.2-38.com/mcp</code> を提供しています。提供ツール: <code>search_cases</code> / <code>get_recent_cases</code> / <code>get_case_detail</code>。公式 Skills over MCP (<code>SEP-2640</code> / <code>io.modelcontextprotocol/skills</code>) に対応しています。</p>
+
+      <h3>AI エージェント用インストールプロンプト</h3>
+      <p>お使いの AI エージェントにそのまま貼り付けて MCP サーバーとスキルを設定できます。</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>Add the read-only Japanese court precedent MCP server https://hanrei.2-38.com/mcp (Streamable HTTP, no auth) to my MCP configuration, and load its agent skill from https://hanrei.2-38.com/skill.md (or via MCP SEP-2640 skills/list -&gt; skill://hanrei-mcp/SKILL.md). Discovery metadata: https://hanrei.2-38.com/.well-known/mcp.json</code></pre>
+      </div>
+
+      <h3>Skills over MCP (SEP-2640) &amp; Skill CLI</h3>
+      <p>MCP クライアントは <code>skills/list</code> / <code>skills/get</code> / <code>resources/read</code> (<code>skill://hanrei-mcp/SKILL.md</code>) で自動取得できます。直接参照する場合は <a href="/skill.md"><code>GET /skill.md</code></a> および <a href="/.well-known/mcp.json"><code>GET /.well-known/mcp.json</code></a> を利用できます。</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Copy</button>
+        <pre><code>npx skills add kandotrun/hanrei</code></pre>
+      </div>
 
       <h3>Claude Code</h3>
       <div class="code-wrap">
@@ -227,7 +261,15 @@ export function renderDocsHtml(): string {
           </tr>
           <tr>
             <td><code>POST /mcp</code></td>
-            <td>Streamable HTTP MCP (JSON-RPC 2.0)</td>
+            <td>Streamable HTTP MCP (JSON-RPC 2.0, SEP-2640 <code>io.modelcontextprotocol/skills</code> 対応)</td>
+          </tr>
+          <tr>
+            <td><code>GET /skill.md</code></td>
+            <td>エージェント向け <code>SKILL.md</code>（<code>GET /SKILL.md</code> も同一内容を配信）</td>
+          </tr>
+          <tr>
+            <td><code>GET /.well-known/mcp.json</code></td>
+            <td>MCP / Skills ディスカバリメタデータ JSON</td>
           </tr>
           <tr>
             <td><code>GET /health</code></td>
